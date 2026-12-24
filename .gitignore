@@ -1,0 +1,5 @@
+/target/
+
+# Supports de cours : utiles pour travailler, hors du rendu
+/docs/cours/
+.DS_Store
