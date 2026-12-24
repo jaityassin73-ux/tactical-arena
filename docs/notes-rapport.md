@@ -68,3 +68,53 @@
     et signalé les deux explications à corriger.
   - Nous avons validé les étapes et lancé les commandes. [À compléter : ce que chacun a relu
     et peut expliquer]
+
+## Exercice 2 : actions légales
+
+### Choix faits
+- `eligible` : vivante, du camp qui joue, et pas l'unité activée au dernier tour de ce camp
+  (`last[turn]`). La fin de partie est testée dans `legal_actions`, pas ici.
+- `reachable` : BFS borné, la file contient `(case, nombre de pas)` et on n'étend plus une
+  case quand le nombre de pas atteint `movement`. Le BFS atteint chaque case d'abord par le
+  plus court chemin, donc un seul ensemble `visited` suffit. 8 voisins ; en diagonale, les
+  deux cases latérales doivent être libres (`free` : terrain praticable et aucune unité).
+  Résultat dans un `Vec` (ordre du BFS) et non tiré du `HashSet`, dont l'ordre n'est pas fixe.
+  La case de départ est exclue.
+- `charge_clear` + `rock_touches_segment` : calcul entier, sans float. Coordonnées doublées :
+  centre de la case (x, y) = (2x+1, 2y+1), case = carré fermé [2x, 2x+2] × [2y, 2y+2].
+  Le signe du produit vectoriel indique de quel côté de la droite est chaque coin du rocher ;
+  si les 4 coins sont strictement du même côté, pas de contact, sinon (signes mélangés ou 0)
+  le segment touche, coins compris. On ne regarde que le rectangle englobant de `from` et
+  `target` : le segment ne peut pas en sortir. Seuls les rochers bloquent l'assaut.
+  Exemple : de (3,3) à (4,4) avec un rocher en (4,3) : A = (7,7), B = (9,9), coins
+  (8,6), (10,6), (8,8), (10,8) → signes −, −, 0, − : contact au coin (8,8), assaut bloqué.
+- `effects_at` : toutes les portées depuis `pos` (destination éventuelle), en Chebyshev.
+  `Guard` ajoutée une seule fois hors de la boucle des cibles ; `Volley` à la portée normale ;
+  `Charge` jusqu'à `CHARGE_RANGE` (= 2) si `charge_clear`. `match` exhaustif sur `Kind`.
+- `legal_actions` : vide si la partie est finie ; sinon, pour chaque unité éligible, effets
+  sur place (`to: None`), puis pour chaque destination `Wait` et les effets depuis celle-ci ;
+  `Pass` à la fin.
+- Pas de doublon par construction (aucun filtrage) : chaque unité une fois, `reachable` sans
+  doublon et sans la case de départ (sinon « rester sur place » existerait avec `None` et
+  avec `Some(position actuelle)`), chaque effet une fois.
+- `Wait` seulement avec un déplacement : sans déplacement, ce serait un faux `Pass` qui
+  mettrait l'unité au repos au lieu d'effacer la restriction, et une branche inutile pour l'IA.
+
+### Faits utiles
+- Les 5 tests ajoutés n'appellent que `reachable` / `legal_actions` : `path_blocked`,
+  `diagonal_step_and_blocked_corner`, `charge_checks_final_position`,
+  `diagonal_attack_uses_chebyshev`, `long_diagonal_charge_and_off_axis_rock`.
+- `charge_cannot_cross_rocks`, `volley_after_move`, `cavalry_special_range`,
+  `move_then_attack_same_turn` et `guard_once_and_cooldown` passent leurs vérifications de
+  `legal_actions` mais échouent ensuite sur `apply_action` (`Incomplete`, exercice 3).
+- Dans `path_blocked`, le cavalier en (3,3) est bloqué dès le premier pas vers (4,2) : la
+  case latérale (4,3) est un rocher.
+
+### Tests
+- Après l'exercice 2 : 11 / 29.
+
+### Difficultés
+- Première explication de `path_blocked` fausse (elle plaçait le blocage au second pas) ;
+  corrigée à notre demande. [À compléter : qui l'a repéré]
+
+ 
