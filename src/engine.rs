@@ -1,30 +1,69 @@
+//! Moteur du jeu : génération de la carte, recherche des coups et application des règles.
 use crate::model::*;
 use rand::{rngs::StdRng, seq::SliceRandom, SeedableRng};
 use std::collections::{HashSet, VecDeque};
 
-// Exercice 1 : la carte est reproductible et le terrain praticable est connExercice e.
-pub fn connected(tiles: &[[Tile; SIZE]; SIZE]) -> bool {
-    // TODO Exercice 1 : BFS orthogonal (voisins de même ligne ou colonne) et nombre de cases praticables.
-    let _ = tiles;
-    false
+const ROCK_COUNT: usize = 4;
+const FOREST_COUNT: usize = 4;
+
+/// Toutes les cases de la grille, ligne par ligne.
+fn all_positions() -> impl Iterator<Item = Pos> {
+    (0..SIZE as u8).flat_map(|y| (0..SIZE as u8).map(move |x| Pos::new(x, y)))
 }
+
+/// Vrai si toutes les cases praticables forment un seul bloc (voisins orthogonaux).
+pub fn connected(tiles: &[[Tile; SIZE]; SIZE]) -> bool {
+    let passable = |p: Pos| tiles[p.y as usize][p.x as usize].passable();
+    let passable_count = all_positions().filter(|&p| passable(p)).count();
+    let Some(start) = all_positions().find(|&p| passable(p)) else {
+        return false;
+    };
+    // BFS : la file donne l'ordre de visite, l'ensemble empêche de revisiter une case.
+    let mut visited = HashSet::from([start]);
+    let mut queue = VecDeque::from([start]);
+    while let Some(p) = queue.pop_front() {
+        // Pos::neighbors donne 8 voisins : on garde la même ligne ou la même colonne.
+        for n in p.neighbors().filter(|n| n.x == p.x || n.y == p.y) {
+            if passable(n) && visited.insert(n) {
+                queue.push_back(n);
+            }
+        }
+    }
+    visited.len() == passable_count
+}
+
+/// Carte reproductible : même graine, même carte, toujours connexe.
 pub fn generate_map(seed: u32) -> [[Tile; SIZE]; SIZE] {
-    // TODO Exercice 1 : générer 4 rochers et 4 forêts sur toute la carte, préserver la connExercice ité.
-    let _ = seed;
-    [[Tile::Grass; SIZE]; SIZE]
+    let mut rng = StdRng::seed_from_u64(u64::from(seed));
+    let mut positions: Vec<Pos> = all_positions().collect();
+    // Placer les obstacles peut couper la carte en deux : on refait alors un tirage
+    // complet. Le générateur continue sa suite, donc le résultat reste fixé par la graine.
+    loop {
+        positions.shuffle(&mut rng);
+        let mut tiles = [[Tile::Grass; SIZE]; SIZE];
+        for (i, p) in positions.iter().take(ROCK_COUNT + FOREST_COUNT).enumerate() {
+            tiles[p.y as usize][p.x as usize] = if i < ROCK_COUNT {
+                Tile::Rock
+            } else {
+                Tile::Forest
+            };
+        }
+        if connected(&tiles) {
+            return tiles;
+        }
+    }
 }
 impl Game {
     pub fn new(seed: u32, peoples: [People; 2], controllers: [Controller; 2]) -> Self {
         let tiles = generate_map(seed);
         let mut units = Vec::new();
         let mut spawn_rng = StdRng::seed_from_u64(u64::from(seed) ^ 0xA7E9_513C_6B82_D40F);
-        // TODO Exercice 1 : remplacer cette disposition provisoire par un tirage
-        // global sans remise sur toutes les cases praticables, avec spawn_rng.
-        let positions: Vec<_> = (0..SIZE as u8)
-            .flat_map(|y| (0..SIZE as u8).map(move |x| Pos::new(x, y)))
+        // Tirage sans remise sur toute la carte, sans zone par camp : on mélange les
+        // cases libres et chaque unité prend la suivante, donc jamais deux sur la même.
+        let mut positions: Vec<_> = all_positions()
             .filter(|p| tiles[p.y as usize][p.x as usize].passable())
             .collect();
-        let _ = &mut spawn_rng;
+        positions.shuffle(&mut spawn_rng);
         for team in [Team::Blue, Team::Red] {
             for (i, &kind) in Kind::ALL.iter().enumerate() {
                 let stats = peoples[team.index()].stats(kind);
