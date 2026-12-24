@@ -71,7 +71,7 @@ Si deux règles se contredisent, signale-le et demande.
 | Départ | squelette | 1 / 29 |
 | Exercice 1 : enums, stats, carte, placement | `model.rs`, `engine.rs` | 6 / 29 |
 | Exercice 2 : actions légales | `engine.rs` | 11 / 29 |
-| Exercice 3 : application des règles | `engine.rs` | 20 / 29 |
+| Exercice 3 : application des règles | `engine.rs` | 21 / 29 |
 | Exercice 4 : évaluation, alpha-bêta, Rayon | `ai.rs` | 25 / 29 |
 | Exercice 5 : tour IA asynchrone | `service.rs` | 29 / 29 |
 | Exercice 6 : nos tests (5 minimum) et mesures | `tests/extra.rs` | tous |

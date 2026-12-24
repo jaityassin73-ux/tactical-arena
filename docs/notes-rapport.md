@@ -62,13 +62,7 @@
 ### Ressources et aides
 - Sujet `docs/sujet.pdf`, tests fournis `tests/rules.rs`, corrigé du TP5 (`main.rs`) pour le style.
 - Documentation de `rand` 0.9 (`SliceRandom::shuffle`) et de `std::collections`.
-- **IA :**
-  - Claude Code a proposé le plan, écrit le code de l'exercice 1 et rédigé ces notes.
-  - Claude, dans une conversation séparée, a préparé CLAUDE.md et les consignes, relu le code
-    et signalé les deux explications à corriger.
-  - Nous avons validé les étapes et lancé les commandes. [À compléter : ce que chacun a relu
-    et peut expliquer]
-
+ 
 ## Exercice 2 : actions légales
 
 ### Choix faits
@@ -118,3 +112,60 @@
   corrigée à notre demande. [À compléter : qui l'a repéré]
 
  
+## Exercice 3 : application des règles
+
+### Choix faits
+- `winner` : `match` exhaustif sur `outcome` (`Won(t)` → `Some(t)`, `Playing | Draw` → `None`).
+- `apply_action` : d'abord `Finished` si la partie est terminée (avant `legal_actions`, qui
+  est vide en fin de partie, sinon on renverrait `IllegalAction`), puis `IllegalAction` si
+  l'action complète n'est pas dans `legal_actions()`, puis seulement `apply_legal(action, true)`.
+  Aucune mutation avant la fin des contrôles : rien à annuler, pas de clone de sauvegarde.
+- `apply_legal`, ordre : `Pass` efface le repos du camp ; sinon déplacement, effet
+  (`match` exhaustif sur `Effect`), garde de la cible, repos (`last`) ; puis `ply += 1`,
+  victoire (camp adverse sans unité vivante) **avant** le nul (`ply >= MAX_TURNS`), et
+  changement de camp dans tous les cas, même en fin de partie.
+- Capacité consommée seulement dans les bras `Guard`, `Volley` et `Charge`. Dégâts :
+  `attack`, + `SPECIAL_DAMAGE` (= 1) pour volée et assaut. Garde : − `GUARD_ABSORB` (= 1)
+  sur la prochaine attaque reçue, puis `shield = false`. PV en `saturating_sub`.
+- Fonction privée `activate` pour la partie « unité activée », afin que `apply_legal`
+  reste lisible ; deux petites fonctions `cell_label` et `unit_label` pour le journal.
+- Journal seulement si `record` : mêmes notations que `web/app.js` (case D5 = lettre pour x,
+  y + 1 ; unité #5 = id + 1), nom du type avec `Kind::label` (et non les noms par peuple de
+  l'interface, qui n'existent qu'en JavaScript). Quand `record` vaut false, aucune chaîne
+  n'est construite (`String::new()` n'alloue rien).
+  Exemple réel : « Bleus : Soldat #2 attaque Soldat #7 : 1 dégât(s) (garde : 1 absorbé),
+  éliminé. »
+
+### Réponses aux questions du rapport
+- **Option pour le vainqueur, Result pour appliquer un coup** : ne pas avoir de vainqueur est
+  un cas normal (partie en cours ou nulle), pas une erreur → `Option`. Un coup refusé est un
+  échec que l'appelant doit traiter et expliquer (`Finished` ou `IllegalAction`) → `Result`,
+  que l'on ne peut pas ignorer sans avertissement.
+- **Valider avant de muter** : si on modifiait d'abord (déplacement), puis découvrait que
+  l'attaque est invalide, il faudrait tout annuler à la main, au risque d'oublier un champ
+  (position, journal, repos…). En validant d'abord avec `legal_actions` (`&self`, lecture
+  seule), une erreur laisse l'état strictement identique (`invalid_composite_is_atomic`).
+- **Éviter deux emprunts mutables du même vecteur** : on emprunte d'abord l'attaquant
+  (`&mut self.units[a]`), on le modifie et on copie dans des variables locales ce qui sert
+  ensuite (dégâts, type). Cet emprunt n'est plus utilisé, il se termine ; on emprunte alors la
+  cible (`&mut self.units[t]`). Jamais deux `&mut` vivants en même temps, vérifié par le
+  compilateur, sans `split_at_mut`, sans clone ni `unsafe`. L'accès direct par indice repose
+  sur l'invariant « id = indice » (créé dans `Game::new`, vérifié par
+  `twelve_units_and_unique_spawns`) ; une unité morte garde sa place dans le vecteur.
+
+### Tests
+- Après l'exercice 3 : 21 / 29 (le CLAUDE.md disait 20 ; mis à jour).
+- Deux tests passent sans être de vrais tests de l'exercice 3 :
+  - `human_vs_human_both_sides` : il attend que `ai_turn` refuse, et le squelette de
+    `ai_turn` renvoie toujours une erreur ;
+  - `alpha_beta_agrees_with_minimax` : `alpha_beta` et `evaluate` valent encore 0 partout,
+    le test compare 0 à 0. Il ne prouvera quelque chose qu'à l'exercice 4.
+
+### Ressources et aides
+- Sujet page 5, tests fournis `tests/rules.rs`, `web/app.js` (format des cases et des unités).
+- **IA :**
+  - Claude Code a proposé le plan, écrit tout le code de l'exercice 3, y compris `winner` et
+    `apply_action` (à notre demande, alors que le plan prévoyait que nous les écrivions),
+    lancé `cargo fmt`, `cargo clippy` et `cargo test`, et rédigé ces notes.
+  - Nous avons validé le plan et choisi le format du journal (notations de `web/app.js`).
+    [À compléter : ce que chacun a relu et peut expliquer]

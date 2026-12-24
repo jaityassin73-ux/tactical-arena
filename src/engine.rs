@@ -7,6 +7,20 @@ const ROCK_COUNT: usize = 4;
 const FOREST_COUNT: usize = 4;
 /// Portée maximale de l'assaut du cavalier (distance de Chebyshev).
 const CHARGE_RANGE: u16 = 2;
+/// Dégât supplémentaire de la volée et de l'assaut.
+const SPECIAL_DAMAGE: u8 = 1;
+/// Dégâts absorbés par la garde sur la prochaine attaque reçue.
+const GUARD_ABSORB: u8 = 1;
+
+/// Case au format de l'interface (web/app.js) : lettre pour x, y + 1. (3, 4) donne « D5 ».
+fn cell_label(p: Pos) -> String {
+    format!("{}{}", char::from(b'A' + p.x), p.y + 1)
+}
+
+/// Unité au format de l'interface : numéro id + 1. L'unité 4 donne « #5 ».
+fn unit_label(kind: Kind, id: u8) -> String {
+    format!("{} #{}", kind.label(), id + 1)
+}
 
 /// Vrai si le segment entre les centres de `from` et `target` touche la case `cell`,
 /// bords et coins compris.
@@ -239,20 +253,135 @@ impl Game {
         actions.push(Action::Pass);
         actions
     }
+    /// Le camp vainqueur, s'il y en a un. Absence normale (partie en cours ou nulle) : Option.
     pub fn winner(&self) -> Option<Team> {
-        // TODO Exercice 3 : convertir Outcome en Option.
-        None
+        match self.outcome {
+            Outcome::Won(team) => Some(team),
+            Outcome::Playing | Outcome::Draw => None,
+        }
     }
+    /// Joue un coup réel. Tout est vérifié avant la moindre modification :
+    /// une erreur laisse l'état strictement identique, journal compris.
     pub fn apply_action(&mut self, action: Action) -> Result<(), GameError> {
-        // TODO Exercice 3 : validation atomique avant mutation.
-        let _ = action;
-        Err(GameError::Incomplete)
+        // Avant legal_actions, qui est vide en fin de partie : l'erreur doit être Finished.
+        if self.outcome != Outcome::Playing {
+            return Err(GameError::Finished);
+        }
+        if !self.legal_actions().contains(&action) {
+            return Err(GameError::IllegalAction);
+        }
+        self.apply_legal(action, true);
+        Ok(())
     }
-    // Exercice 3 : une seule transition de tour. record=false évite le coût du journal dans l'IA.
+    /// Une transition de tour complète pour une action déjà légale.
+    /// record=false (simulation de l'IA) : aucun texte de journal n'est fabriqué.
     pub(crate) fn apply_legal(&mut self, action: Action, record: bool) {
-        // TODO Exercice 3 : mouvement puis effet, repos, victoire/nul, tour.
-        // Ne pas produire de journal quand record=false (simulation IA).
-        let _ = (action, record);
+        let team = self.turn;
+        match action {
+            Action::Pass => {
+                // Passer efface la restriction de repos du camp.
+                self.last[team.index()] = None;
+                if record {
+                    self.log.push(format!("Les {} passent.", team.label()));
+                }
+            }
+            Action::Activate { unit, to, effect } => self.activate(unit, to, effect, record),
+        }
+        self.ply += 1;
+        // Seul le camp adverse a pu perdre des unités pendant ce tour.
+        let enemy_alive = self.units.iter().any(|u| u.team != team && u.alive());
+        // La victoire est testée d'abord : elle prime sur la limite de tours.
+        if !enemy_alive {
+            self.outcome = Outcome::Won(team);
+        } else if self.ply >= MAX_TURNS {
+            self.outcome = Outcome::Draw;
+        }
+        // Le camp change toujours, même quand le coup termine la partie.
+        self.turn = team.other();
+        if record {
+            self.log.push(match self.outcome {
+                Outcome::Won(winner) => format!("Victoire des {}.", winner.label()),
+                Outcome::Draw => format!("Match nul après {MAX_TURNS} tours."),
+                Outcome::Playing => format!("Aux {} de jouer.", self.turn.label()),
+            });
+        }
+    }
+    /// Déplacement éventuel puis effet de l'unité activée, et mise au repos.
+    fn activate(&mut self, id: u8, to: Option<Pos>, effect: Effect, record: bool) {
+        let team = self.turn;
+        // Les identifiants valent les indices du vecteur (Game::new) et une unité morte
+        // garde sa place : on accède directement à l'unité.
+        // Premier emprunt mutable : l'unité activée. On copie ce qui sert après,
+        // et l'emprunt se termine avant celui de la cible.
+        let attacker = &mut self.units[usize::from(id)];
+        if let Some(dest) = to {
+            attacker.pos = dest;
+        }
+        let attacker_kind = attacker.kind;
+        let attack = attacker.stats.attack;
+        let hit = match effect {
+            Effect::Wait => None,
+            Effect::Guard => {
+                attacker.shield = true;
+                attacker.special_used = true;
+                None
+            }
+            Effect::Attack { target } => Some((target, attack, "attaque")),
+            Effect::Volley { target } => {
+                attacker.special_used = true;
+                Some((target, attack + SPECIAL_DAMAGE, "lance une volée sur"))
+            }
+            Effect::Charge { target } => {
+                attacker.special_used = true;
+                Some((target, attack + SPECIAL_DAMAGE, "charge"))
+            }
+        };
+        self.last[team.index()] = Some(id);
+        // String::new n'alloue rien : l'IA ne paie pas le texte du journal.
+        let actor = if record {
+            format!("{} : {}", team.label(), unit_label(attacker_kind, id))
+        } else {
+            String::new()
+        };
+        if record {
+            if let Some(dest) = to {
+                self.log
+                    .push(format!("{actor} va en {}.", cell_label(dest)));
+            }
+            if effect == Effect::Guard {
+                self.log.push(format!("{actor} se met en garde."));
+            }
+        }
+        let Some((target_id, damage, verb)) = hit else {
+            return;
+        };
+        // Second emprunt mutable, séparé du premier : la cible.
+        let target = &mut self.units[usize::from(target_id)];
+        let guarded = target.shield;
+        let damage = if guarded {
+            // La garde absorbe un dégât de cette attaque, puis disparaît.
+            target.shield = false;
+            damage.saturating_sub(GUARD_ABSORB)
+        } else {
+            damage
+        };
+        target.hp = target.hp.saturating_sub(damage);
+        if record {
+            let target_name = unit_label(target.kind, target_id);
+            let guard_note = if guarded {
+                format!(" (garde : {GUARD_ABSORB} absorbé)")
+            } else {
+                String::new()
+            };
+            let result = if target.alive() {
+                format!("{} PV restant", target.hp)
+            } else {
+                "éliminé".to_string()
+            };
+            self.log.push(format!(
+                "{actor} {verb} {target_name} : {damage} dégât(s){guard_note}, {result}."
+            ));
+        }
     }
     /// Simulation sans historique : l'action doit provenir de legal_actions.
     pub(crate) fn simulated(&self, action: Action) -> Self {
