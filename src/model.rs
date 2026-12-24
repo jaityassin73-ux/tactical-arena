@@ -30,20 +30,32 @@ impl Team {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum People {
-    Romans, // TODO Exercice 1 : ajouter les sept autres peuples (voir le contrat JSON).
+    Romans,
+    Carthaginians,
+    Persians,
+    Numidians,
+    Greeks,
+    Egyptians,
+    Sumerians,
+    Germans,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Kind {
-    Soldier, // TODO Exercice 1 : ajouter Archer et Cavalry.
+    Soldier,
+    Archer,
+    Cavalry,
 }
 impl Kind {
-    pub const ALL: &'static [Self] = &[Self::Soldier] // TODO Exercice 1 : compléter la liste des types
-    ;
+    // L'ordre compte : il fixe les identifiants des unités (soldats, archers, cavaliers).
+    pub const ALL: &'static [Self] = &[Self::Soldier, Self::Archer, Self::Cavalry];
     pub fn label(self) -> &'static str {
         match self {
-            Self::Soldier => "Soldat", // TODO Exercice 1 : compléter match
+            Self::Soldier => "Soldat",
+            Self::Archer => "Archer",
+            Self::Cavalry => "Cavalier",
         }
     }
+    /// Caractéristiques de base d'un type d'unité, avant le bonus du peuple.
     pub fn base(self) -> Stats {
         match self {
             Self::Soldier => Stats {
@@ -52,7 +64,18 @@ impl Kind {
                 hp: 3,
                 range: 1,
             },
-            // TODO Exercice 1 : caractéristiques des deux autres types.
+            Self::Archer => Stats {
+                movement: 1,
+                attack: 1,
+                hp: 1,
+                range: 3,
+            },
+            Self::Cavalry => Stats {
+                movement: 2,
+                attack: 3,
+                hp: 2,
+                range: 1,
+            },
         }
     }
 }
@@ -63,11 +86,26 @@ pub struct Stats {
     pub hp: u8,
     pub range: u8,
 }
+/// Valeur du bonus de peuple : le sujet donne +1 à une seule caractéristique.
+const PEOPLE_BONUS: u8 = 1;
 impl People {
+    /// Caractéristiques d'une unité de ce peuple : base du type, plus le bonus éventuel.
     pub fn stats(self, kind: Kind) -> Stats {
-        // TODO Exercice 1 : bonus selon (self, kind), sans modifier les autres stats.
-        let _ = self;
-        kind.base()
+        // On repart toujours de la base : le bonus ne peut pas s'accumuler.
+        let mut stats = kind.base();
+        match (self, kind) {
+            (Self::Romans, Kind::Soldier) => stats.hp += PEOPLE_BONUS,
+            (Self::Carthaginians, Kind::Cavalry) => stats.hp += PEOPLE_BONUS,
+            (Self::Persians, Kind::Archer) => stats.range += PEOPLE_BONUS,
+            (Self::Numidians, Kind::Cavalry) => stats.movement += PEOPLE_BONUS,
+            (Self::Greeks, Kind::Soldier) => stats.attack += PEOPLE_BONUS,
+            (Self::Egyptians, Kind::Archer) => stats.attack += PEOPLE_BONUS,
+            (Self::Sumerians, Kind::Soldier) => stats.hp += PEOPLE_BONUS,
+            (Self::Germans, Kind::Soldier) => stats.movement += PEOPLE_BONUS,
+            // Les autres paires (peuple, type) n'ont pas de bonus.
+            _ => {}
+        }
+        stats
     }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
