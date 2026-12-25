@@ -41,6 +41,9 @@ cargo clippy --all-targets
 cargo run --release --example duel -- 1 100
 cargo run --release --example duel -- 2 100
 
+# Coups choisis par les deux évaluations sur cinq positions construites à la main
+cargo run --release --example tactique
+
 # Séquentiel contre Rayon, et coût des deux évaluations (tableaux Markdown)
 cargo run --release --example mesures
 cargo run --release --example mesures -- --longue   # ouverture à la profondeur 5, plus long

@@ -1,4 +1,4 @@
-# Tactical Arena : projet Rust ENSISA IR 3A (binôme, noté)
+# Tactical Arena : projet Rust ENSISA IR 3A (réalisé seul, noté)
 
 Rendu : dimanche 3 janvier 2027, 18h00. Le sujet complet est dans `docs/sujet.pdf`.
 
@@ -43,7 +43,7 @@ Si deux règles se contredisent, signale-le et demande.
 ## À ne pas toucher
 
 - `web/`, `src/main.rs`, les signatures publiques et les noms JSON de `src/model.rs`.
-- `tests/rules.rs` : les 29 tests fournis ne sont ni modifiés ni affaiblis (seul `cargo fmt` peut les reformater). Nos tests vont dans un autre fichier, `tests/extra.rs`.
+- `tests/rules.rs` : les 29 tests fournis ne sont ni modifiés ni affaiblis (seul `cargo fmt` peut les reformater). Les tests ajoutés vont dans un autre fichier, `tests/extra.rs`.
 - La logique du jeu reste en Rust, jamais en JavaScript.
 
 ## Pièges vérifiés dans le squelette et le sujet
@@ -74,9 +74,9 @@ Si deux règles se contredisent, signale-le et demande.
 | Exercice 3 : application des règles | `engine.rs` | 21 / 29 |
 | Exercice 4 : évaluation, alpha-bêta, Rayon | `ai.rs` | 25 / 29 |
 | Exercice 5 : tour IA asynchrone | `service.rs` | 29 / 29 |
-| Exercice 6 : nos tests (5 minimum) et mesures | `tests/extra.rs` | tous |
+| Exercice 6 : tests ajoutés (5 minimum) et mesures | `tests/extra.rs` | tous |
 
-Nos tests doivent inclure un tour composé invalide, un cas limite d'IA et un cas de concurrence.
+Les tests ajoutés doivent inclure un tour composé invalide, un cas limite d'IA et un cas de concurrence.
 Si le nombre de tests qui passent est différent, dis-le et explique pourquoi.
 
 ## À la fin de chaque étape
@@ -87,7 +87,7 @@ cargo clippy --all-targets
 cargo test
 ```
 
-- Donne le résultat réel des trois commandes. Aucun avertissement clippy dans le code que nous avons écrit ; ceux des fonctions pas encore faites sont normaux.
+- Donne le résultat réel des trois commandes. Aucun avertissement clippy dans le code écrit pour le projet ; ceux des fonctions pas encore faites sont normaux.
 - Ne masque pas un avertissement avec `#[allow(...)]` sans me demander.
 - Sur mon Mac, si l'édition de liens échoue avec « tapi error », préfixe la commande par `SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.sdk`.
 
@@ -100,4 +100,4 @@ Après chaque exercice, ajoute quelques lignes dans `docs/notes-rapport.md` :
 - difficultés rencontrées ;
 - ressources et aides utilisées, **IA comprise** : le sujet demande de citer toute aide externe.
 
-Ce sont des notes brutes. Le rapport est rédigé par le binôme.
+Ce sont des notes brutes. Je rédige le rapport moi-même.

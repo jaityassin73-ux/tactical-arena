@@ -279,6 +279,17 @@ Médiane de 3 exécutions. Les trois versions ne diffèrent que par le tri.
     36 / 18 à la profondeur 2. Jouer en premier est un avantage ;
   - Germains : 22 victoires sur 24 à la profondeur 1.
 
+### Exemples tactiques
+Positions construites à la main dans `examples/tactique.rs`. Chaque évaluation choisit son coup à
+la même profondeur, de 1 à 4.
+- Cible à blesser : le matériel seul passe aux profondeurs 1 à 4, car il ignore les PV ;
+  l'évaluation du jeu attaque.
+- Unité menacée : à la profondeur 1, l'évaluation du jeu avance un soldat à 1 PV en D4, à portée
+  du cavalier. À la profondeur 2, elle voit la réponse adverse et recule en B4.
+- Cavalier bloqué, profondeur 3 : l'IA passe, car attaquer tout de suite ou plus tard donne le
+  même score, 2792. À égalité, la dernière action l'emporte, et `Pass` est toujours la dernière.
+- Coût d'un appel sur mon Mac : 8 ns pour `Material`, 127 ns pour `Positional`.
+
 ### Limite sur les victoires
 - Toutes les victoires valent 1 000 000, quelle que soit la profondeur où elles arrivent :
   l'IA peut préférer une victoire plus lointaine à une victoire immédiate si elles ont le même
@@ -454,6 +465,7 @@ chaque fois.
     casse les règles testées ;
   - a écrit le programme de mesures `examples/mesures.rs` et mis à jour le README ; les mesures
     de l'exercice 6 ont été lancées par moi ;
+  - a écrit `examples/tactique.rs` dans une conversation séparée ;
   - a relu le code, lancé les tests et les mesures, et rédigé ces notes ;
   - a testé, dans une conversation séparée, le danger, la capacité disponible et le bonus de
     victoire rapide (duels IA contre IA).
