@@ -345,6 +345,41 @@ Médiane de 3 exécutions. Les trois versions ne diffèrent que par le tri.
   remplacée pendant le calcul, requête abandonnée (créneau toujours occupé), tâche qui panique
   (erreur renvoyée, partie intacte, créneau libéré). Les tests fournis ne couvrent pas ces cas.
 
+## Exercice 6 : tests
+
+Cinq tests dans `tests/extra.rs`, en plus des 29 fournis, qui ne sont pas modifiés.
+
+### Rôle de chaque test
+- `deplacement_sur_case_occupee_refuse` (tour composé invalide) : un déplacement vers une case
+  occupée, suivi d'une attaque, est refusé en entier et la partie reste identique, journal
+  compris. Une fois la case libérée, le même coup passe.
+- `ia_passe_si_seul_coup` (cas limite d'IA) : la seule unité du camp est au repos, donc `Pass`
+  est le seul coup légal. L'IA le renvoie avec la profondeur demandée, dans les deux modes.
+- `partie_remplacee_pendant_le_calcul` (concurrence) : la partie est remplacée pendant que l'IA
+  calcule. L'ancien coup est refusé et la nouvelle partie reste intacte. Pas de `sleep` :
+  `tokio::join!` lance d'abord `ai_turn`, qui rend la main en attendant le calcul.
+- `partie_finie_refuse_tout` : humain et IA sont refusés quand la partie est finie. Le même
+  tour est accepté sur la même partie encore en cours, donc le refus vient bien de la fin.
+- `parties_au_hasard` : 100 parties à graines fixes, coups tirés dans `legal_actions`. Après
+  chaque coup : une unité par case, aucune sur un obstacle, PV sous le maximum, changement de
+  camp. Toutes les parties se terminent en 80 tours au plus.
+
+### Vérification des tests
+Chaque règle a été cassée une par une, dans une copie hors du dépôt. Le test visé a échoué à
+chaque fois.
+
+| Test | Règles cassées |
+|---|---|
+| `deplacement_sur_case_occupee_refuse` | case occupée acceptée ; légalité non vérifiée dans `apply_action` |
+| `ia_passe_si_seul_coup` | repos ignoré ; `Pass` retiré à la racine ; profondeur annoncée fausse ; mauvaise profondeur en parallèle seulement |
+| `partie_remplacee_pendant_le_calcul` | révision non revérifiée ; créneau libéré avant le calcul |
+| `partie_finie_refuse_tout` | fin de partie non vérifiée dans `human_turn`, puis dans `ai_turn` |
+| `parties_au_hasard` | deux unités par case ; obstacles traversables ; attaque qui soigne ; camp inchangé ; pas de limite de tours |
+
+### Résultat
+- 34 / 34 : 29 tests fournis et 5 ajoutés, aucun avertissement clippy.
+- Le test de concurrence a été lancé 60 fois de suite : 60 réussites.
+
 ## Ressources et aides
 
 - Sujet `docs/sujet.pdf`, tests fournis `tests/rules.rs`, `examples/benchmark.rs` fourni.
@@ -356,6 +391,8 @@ Médiane de 3 exécutions. Les trois versions ne diffèrent que par le tri.
 - **IA (Claude, dont Claude Code) :**
   - a proposé les plans et l'évaluation ;
   - a écrit le code des exercices 1 à 5, y compris `examples/duel.rs` ;
+  - a écrit les 5 tests de l'exercice 6 (`tests/extra.rs`) et vérifié qu'ils échouent quand on
+    casse les règles testées ;
   - a relu le code, lancé les tests et les mesures, et rédigé ces notes ;
   - a testé, dans une conversation séparée, le danger, la capacité disponible et le bonus de
     victoire rapide (duels IA contre IA).
