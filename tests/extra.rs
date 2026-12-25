@@ -58,7 +58,9 @@ fn ia_passe_si_seul_coup() {
 #[tokio::test]
 async fn partie_remplacee_pendant_le_calcul() {
     let mut ancienne = plateau_vide();
-    // Profondeur 3 : le calcul dure bien plus longtemps que le remplacement.
+    // Le test ne dépend pas de la durée du calcul : sur ce runtime à un seul thread, ai_turn,
+    // une fois en attente, ne reprend qu'après le bloc de remplacement, même si le calcul est
+    // déjà fini.
     ancienne.controllers[Team::Blue.index()] = Controller::Ai {
         difficulty: Difficulty::Veteran,
         parallel: true,

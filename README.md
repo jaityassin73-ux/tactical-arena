@@ -1,37 +1,77 @@
 # Tactical Arena — Chroniques antiques
 
-Projet de synthèse Rust en binôme. GUI SVG isométrique fournie, serveur HTTP local et moteur Rust. Pas de sauvegarde.
+Jeu de tactique au tour par tour sur une grille 8×8, écrit en Rust (projet de synthèse, ENSISA IR 3A).
+Deux camps de six unités s'affrontent. Chaque camp est joué par un humain ou par une IA à six
+niveaux. Le moteur et l'IA sont en Rust ; l'interface s'ouvre dans le navigateur.
 
-## Lancer
+## Installation
 
-Installer Rust stable récent et Cargo, puis `cargo run --release`. Ouvrir http://127.0.0.1:8080. Une seule session locale, commune aux onglets ; deux humains jouent sur le même écran, pas de multijoueur réseau distant.
+Il faut Rust stable récent avec Cargo (<https://rustup.rs>). Le projet a été testé avec Rust 1.99
+sur macOS. Les dépendances sont téléchargées à la première compilation.
 
-- Pour chaque camp, choisir le peuple, Humain ou IA, le niveau et le mode de calcul (séquentiel ou Rayon). Cliquer sur Nouvelle bataille. Les réglages prennent effet à la création. La graine facultative reproduit terrain et placement.
-- Les 12 unités sont réparties sur les 56 cases praticables sans remise ; aucune zone réservée. Les Bleus commencent. Deux unités de chaque type par camp.
-- Sélectionner une unité du camp humain actif, prévisualiser son déplacement, puis attaquer/utiliser une capacité/confirmer le déplacement. Le passage est possible. Les diagonales et les capacités suivent les règles du sujet.
-- Les IA jouent automatiquement ; Pause IA arrête l'enchaînement entre tours, pas le calcul en cours. Les niveaux 1/2/3/4/5/6 sont exacts : seules les coupures alpha-bêta et les fins de partie écourtent les branches. Aucune limite de temps ou de nœuds. Les profondeurs 5/6 peuvent prendre énormément de temps sur un plateau complet. Les réglages et la nouvelle bataille sont désactivés pendant un calcul. Pour interrompre réellement un calcul, arrêter le processus serveur (Ctrl+C).
+## Lancer le jeu
 
-## Tests et mesures
+```sh
+cargo run --release
+```
+
+Ouvrir ensuite <http://127.0.0.1:8080>. `Ctrl+C` dans le terminal arrête le serveur.
+
+- **Réglages :** pour chaque camp, choisir le peuple, Humain ou IA, le niveau et le mode de calcul
+  (séquentiel ou Rayon), puis cliquer sur « Nouvelle bataille ». La graine, facultative, permet de
+  retrouver la même carte et le même placement.
+- **Jouer :** les Bleus commencent. Sélectionner une unité, choisir son déplacement, puis attaquer,
+  utiliser sa capacité ou confirmer le déplacement. On peut aussi passer.
+- **IA :** elle joue seule. « Pause IA » arrête l'enchaînement des tours, pas un calcul en cours.
+
+## Tests
 
 ```sh
 cargo test
 cargo fmt --check
 cargo clippy --all-targets
+```
+
+34 tests : les 29 fournis (`tests/rules.rs`) et 5 ajoutés (`tests/extra.rs`).
+
+## Duels et mesures
+
+```sh
+# Évaluation du jeu contre le matériel seul : profondeur, puis nombre de graines
+cargo run --release --example duel -- 1 100
+cargo run --release --example duel -- 2 100
+
+# Séquentiel contre Rayon, et coût des deux évaluations (tableaux Markdown)
+cargo run --release --example mesures
+cargo run --release --example mesures -- --longue   # ouverture à la profondeur 5, plus long
+
+# Benchmark fourni : profondeur, puis fin de partie à deux unités
 cargo run --release --example benchmark -- 2
 cargo run --release --example benchmark -- 6 --endgame
 ```
 
-Le benchmark compare quatre états et trois répétitions, en séquentiel et parallèle, sans réduction de profondeur. `--endgame` construit des états à deux unités pour les grandes profondeurs. Commencer petit ; noter matériel, threads Rayon, temps médians, accélération, qualité des coups et limites. Ne pas inventer de résultats.
+## Organisation des fichiers
 
-## Architecture
+| Fichier | Rôle |
+|---|---|
+| `src/model.rs` | Types du jeu : peuples, unités, actions, contrôleurs, format JSON |
+| `src/engine.rs` | Carte, placement, actions légales, application des règles |
+| `src/ai.rs` | Évaluation, alpha-bêta exact, stratégies séquentielle et Rayon |
+| `src/service.rs` | Partie partagée, tours humains et tours de l'IA (Tokio) |
+| `src/main.rs`, `web/` | Serveur HTTP et interface, fournis |
+| `tests/`, `examples/` | Tests, duels et mesures |
+| `docs/` | Sujet et notes de travail |
 
-- `model.rs` : contrat JSON, enums des peuples et unités, caractéristiques, contrôleur indépendant de chaque camp.
-- `engine.rs` : terrain connexe, placement, BFS, actions, règles et simulation.
-- `ai.rs` : fonction d'évaluation, alpha-bêta exact, trait, deux stratégies et fabrique selon le camp courant.
-- `service.rs` : contrôle humain/IA, état partagé, révision, sémaphore, spawn_blocking.
-- `main.rs` et `web/` : adaptateur HTTP et GUI fournis.
-- `tests/rules.rs` : 29 tests ; `examples/benchmark.rs` : mesure.
+## Aides
 
-## Squelette
+Le code, les tests ajoutés et les programmes d'exemple (sauf `benchmark.rs`, fourni) ont été écrits
+avec l'IA Claude. Les détails sont dans le rapport.
 
-Le squelette ne contient initialement que Romans et Soldier : quatre unités, carte provisoire et aucun coup jouable. Compléter les enums, les statistiques, la génération et le placement, puis les règles, l’évaluation, l’alpha-bêta et les tâches asynchrones. Les autres variantes échouent volontairement avant l'exercice 1. Ne pas modifier le contrat JSON ni la GUI. Voir le sujet.
+## Limites connues
+
+- **Niveaux V et VI lents à l'ouverture :** la recherche va toujours jusqu'à la profondeur demandée
+  (5 ou 6), sans limite de temps. Pour interrompre un calcul, il faut arrêter le serveur.
+- **Un seul calcul d'IA à la fois :** une seconde demande est refusée. Si la page est rechargée
+  pendant un calcul, l'IA ne peut rejouer qu'une fois ce calcul terminé.
+- **Une seule partie, en local :** elle est commune à tous les onglets, sans sauvegarde ni jeu en
+  réseau. Deux humains jouent sur le même écran.

@@ -11,7 +11,7 @@
 - `People::stats` : on part de `kind.base()`, puis un `match (self, kind)` ajoute
   `PEOPLE_BONUS` (= 1) à une seule statistique. Le dernier bras `_ => {}` veut dire « pas de
   bonus » pour les 16 autres paires ; l'écrire en entier (24 bras) aurait alourdi le code.
-  À confirmer avec le binôme.
+  À confirmer.
 - `connected` : BFS sur les 4 voisins orthogonaux (`Pos::neighbors` filtré sur même ligne ou
   même colonne), puis comparaison du nombre de cases visitées au nombre de cases praticables.
 - `generate_map` : `StdRng::seed_from_u64(seed)`, on mélange les 64 cases, les 4 premières
@@ -196,7 +196,7 @@ Deux critères ont été testés en duels IA contre IA, dans une conversation s�
 - Capacité spéciale disponible : écartée, car elle aide à la profondeur 2 mais fait perdre à
   la profondeur 1, donc pas de gain régulier.
 
-Chaque ligne oppose notre évaluation avec le critère à la même sans lui. Mesures faites par
+Chaque ligne oppose mon évaluation avec le critère à la même sans lui. Mesures faites par
 Claude dans la conversation séparée, sur son prototype.
 
 | Critère ajouté | Prof. 1, 800 parties : gagné / nul / perdu | Prof. 2, 300 parties : gagné / nul / perdu |
@@ -212,7 +212,7 @@ Les autres n'ont pas été testés ; les raisons ci-dessous sont des arguments, 
 - Repos : non testé. Il ne dure qu'un tour, et la recherche le prend déjà en compte via
   `legal_actions`.
 - Obstacles : non testé. La distance de Chebyshev les ignore ; une distance « réelle » (BFS)
-  serait plus juste mais plus chère. Limite connue de notre évaluation.
+  serait plus juste mais plus chère. Limite connue de mon évaluation.
 
 ### Recherche
 - `alpha_beta` : Max quand `game.turn == root`, Min sinon (pas de negamax : −i32::MIN
@@ -269,7 +269,7 @@ Médiane de 3 exécutions. Les trois versions ne diffèrent que par le tri.
   profondeur 4. A n'a pas été remesuré dans cette session.
 - Fin de partie : arbre minuscule (quelques µs) ; Rayon y est plus lent que le séquentiel,
   le coût de répartir le travail dépasse le calcul.
-- Duel `examples/duel.rs`, lancé par nous : évaluation du jeu (`evaluate`) contre matériel
+- Duel `examples/duel.rs`, lancé par moi : évaluation du jeu (`evaluate`) contre matériel
   seul (`evaluate_material`), 100 graines, camps échangés pour chaque graine, 200 parties.
   Même peuple pour les deux camps, qui change avec la graine (graine % 8). Résultats de
   `evaluate` :
@@ -380,6 +380,65 @@ chaque fois.
 - 34 / 34 : 29 tests fournis et 5 ajoutés, aucun avertissement clippy.
 - Le test de concurrence a été lancé 60 fois de suite : 60 réussites.
 
+## Exercice 6 : mesures
+
+### Protocole
+- Apple M4 Pro, 12 cœurs (8 rapides, 4 économes), 48 Go, 12 threads Rayon, mode release.
+- Commandes : `cargo run --release --example mesures`, puis avec `-- --longue`.
+- Médiane de 5 répétitions, 3 pour la profondeur 5. Chaque temps couvre 4 décisions.
+- Mesures lancées par moi.
+
+### Résultats
+#### Ouverture (médiane de 5 répétitions, 3 pour la profondeur 5)
+
+| Profondeur | Ts (séquentiel) | Tp (Rayon) | S = Ts / Tp |
+|---|---|---|---|
+| 1 | 203.08µs | 418.38µs | 0.49 |
+| 2 | 11.48ms | 2.48ms | 4.64 |
+| 3 | 275.25ms | 47.04ms | 5.85 |
+| 4 | 1.71s | 308.34ms | 5.55 |
+| 5 | 24.14s | 4.00s | 6.03 |
+
+#### Fin de partie 3 contre 3 (médiane de 5 répétitions)
+
+| Profondeur | Ts (séquentiel) | Tp (Rayon) | S = Ts / Tp |
+|---|---|---|---|
+| 1 | 45.79µs | 351.62µs | 0.13 |
+| 2 | 1.47ms | 638.04µs | 2.30 |
+| 3 | 17.31ms | 4.46ms | 3.89 |
+| 4 | 76.72ms | 16.31ms | 4.70 |
+| 5 | 477.10ms | 108.35ms | 4.40 |
+| 6 | 1.09s | 223.66ms | 4.85 |
+
+#### Fin de partie du benchmark (médiane de 5 répétitions)
+
+| Profondeur | Ts (séquentiel) | Tp (Rayon) | S = Ts / Tp |
+|---|---|---|---|
+| 1 | 4.08µs | 167.83µs | 0.02 |
+| 2 | 10.62µs | 164.88µs | 0.06 |
+| 3 | 15.25µs | 179.00µs | 0.09 |
+| 4 | 19.67µs | 132.83µs | 0.15 |
+| 5 | 28.38µs | 196.71µs | 0.14 |
+| 6 | 31.12µs | 167.29µs | 0.19 |
+
+#### Coût des évaluations, ouverture, séquentiel (médiane de 5 répétitions)
+
+| Profondeur | Material | Positional | Positional / Material |
+|---|---|---|---|
+| 1 | 94.79µs | 115.58µs | 1.22 |
+| 2 | 6.43ms | 11.02ms | 1.71 |
+| 3 | 262.20ms | 277.16ms | 1.06 |
+| 4 | 1.03s | 1.69s | 1.64 |
+
+### Interprétation
+- Rayon perd à la profondeur 1 et sur la fin de partie du benchmark : le calcul est trop court
+  pour compenser le coût de répartition.
+- L'accélération est d'environ 6 au mieux pour 12 threads. Explication probable, non mesurée :
+  les branches racine sont de tailles inégales et les cœurs n'ont pas tous la même vitesse.
+- Coût des évaluations : c'est le temps de toute la recherche, coupures comprises, et non celui
+  de la fonction d'évaluation seule.
+- **Ouverture à la profondeur 6 : non mesurée.**
+
 ## Ressources et aides
 
 - Sujet `docs/sujet.pdf`, tests fournis `tests/rules.rs`, `examples/benchmark.rs` fourni.
@@ -393,8 +452,10 @@ chaque fois.
   - a écrit le code des exercices 1 à 5, y compris `examples/duel.rs` ;
   - a écrit les 5 tests de l'exercice 6 (`tests/extra.rs`) et vérifié qu'ils échouent quand on
     casse les règles testées ;
+  - a écrit le programme de mesures `examples/mesures.rs` et mis à jour le README ; les mesures
+    de l'exercice 6 ont été lancées par moi ;
   - a relu le code, lancé les tests et les mesures, et rédigé ces notes ;
   - a testé, dans une conversation séparée, le danger, la capacité disponible et le bonus de
     victoire rapide (duels IA contre IA).
-- Nous avons validé chaque étape.
-- Parties écrites par nous : [à compléter]
+- J'ai validé chaque étape.
+- Parties écrites par moi : [à compléter]
