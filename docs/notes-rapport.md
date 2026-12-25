@@ -59,10 +59,6 @@
 - Une première estimation disait que les cartes non connexes étaient « rares » : la mesure
   donne environ 1 tirage sur 10. Corrigé.
 
-### Ressources et aides
-- Sujet `docs/sujet.pdf`, tests fournis `tests/rules.rs`, corrigé du TP5 (`main.rs`) pour le style.
-- Documentation de `rand` 0.9 (`SliceRandom::shuffle`) et de `std::collections`.
- 
 ## Exercice 2 : actions légales
 
 ### Choix faits
@@ -109,7 +105,7 @@
 
 ### Difficultés
 - Première explication de `path_blocked` fausse (elle plaçait le blocage au second pas) ;
-  corrigée à notre demande. [À compléter : qui l'a repéré]
+  corrigée.
 
  
 ## Exercice 3 : application des règles
@@ -161,11 +157,155 @@
   - `alpha_beta_agrees_with_minimax` : `alpha_beta` et `evaluate` valent encore 0 partout,
     le test compare 0 à 0. Il ne prouvera quelque chose qu'à l'exercice 4.
 
-### Ressources et aides
-- Sujet page 5, tests fournis `tests/rules.rs`, `web/app.js` (format des cases et des unités).
-- **IA :**
-  - Claude Code a proposé le plan, écrit tout le code de l'exercice 3, y compris `winner` et
-    `apply_action` (à notre demande, alors que le plan prévoyait que nous les écrivions),
-    lancé `cargo fmt`, `cargo clippy` et `cargo test`, et rédigé ces notes.
-  - Nous avons validé le plan et choisi le format du journal (notations de `web/app.js`).
-    [À compléter : ce que chacun a relu et peut expliquer]
+## Exercice 4 : évaluation, alpha-bêta, Rayon
+
+### Formules
+- États terminaux d'abord (`terminal_score`) : victoire de `root` +1 000 000, défaite
+  −1 000 000, nul 0.
+- `evaluate_material` (comparaison) : somme des valeurs des unités vivantes de `root` moins
+  celle de l'adversaire ; soldat 100, archer 110, cavalier 150 (`match` exhaustif sur `Kind`).
+  Les PV restants sont ignorés.
+- `evaluate` (utilisée par le jeu) :
+  - valeur d'une unité vivante = V − V × PV perdus / (2 × PV max) (division entière) ; une
+    unité perd donc au plus la moitié de sa valeur avant de mourir. Unité morte : 0.
+  - matériel = somme pour `root` − somme adverse ;
+  - distance = somme, pour chaque unité vivante des **deux** camps, de sa distance de
+    Chebyshev à l'ennemi vivant le plus proche ;
+  - score = matériel × 100 − signum(matériel) × distance : en tête on cherche le contact,
+    mené on s'éloigne, à égalité la distance est ignorée.
+- Symétrie : la distance est la même vue des deux camps et le matériel change de signe,
+  donc `evaluate(g, Blue) == −evaluate(g, Red)` (vérifié par
+  `evaluation_is_relative_and_terminal`).
+
+### Preuve du facteur 100
+- Distance maximale entre deux cases d'une grille 8×8 : 7. Au plus 12 unités vivantes :
+  distance totale ≤ 12 × 7 = 84.
+- Un matériel non nul vaut au moins 1 en valeur absolue (entiers), donc
+  |matériel × 100| ≥ 100 > 84 : la distance ne peut pas changer le signe du score.
+- Deux matériels différents diffèrent d'au moins 1, donc leurs scores d'au moins 100 − 84 > 0 :
+  la distance ne peut jamais faire préférer un matériel plus faible. Elle ne départage que
+  des positions de même matériel.
+- La victoire domine : matériel ≤ 2 × (100 + 110 + 150) = 720, donc score non terminal
+  ≤ 720 × 100 + 84 = 72 084 < 1 000 000. Pas de débordement d'`i32`.
+
+### Critères étudiés mais non retenus
+Deux critères ont été testés en duels IA contre IA, dans une conversation séparée (voir
+« Ressources et aides ») :
+- Danger : un ennemi non au repos est à une distance inférieure ou égale à son déplacement
+  plus sa portée, sans tenir compte des obstacles. Il faisait plutôt perdre.
+- Capacité spéciale disponible : écartée, car elle aide à la profondeur 2 mais fait perdre à
+  la profondeur 1, donc pas de gain régulier.
+
+Chaque ligne oppose notre évaluation avec le critère à la même sans lui. Mesures faites par
+Claude dans la conversation séparée, sur son prototype.
+
+| Critère ajouté | Prof. 1, 800 parties : gagné / nul / perdu | Prof. 2, 300 parties : gagné / nul / perdu |
+|---|---|---|
+| Danger, malus de 10 % de la valeur | 16 / 64 / 20 % | 6 / 82 / 12 % |
+| Capacité disponible, +10 points | 26 / 42 / 32 % | 22 / 65 / 13 % |
+
+Les autres n'ont pas été testés ; les raisons ci-dessous sont des arguments, pas des mesures :
+- Mobilité (nombre de cases atteignables) : non testé. Il faudrait un BFS par unité à chaque
+  feuille.
+- Garde active : non testé. Elle ne change qu'un seul dégât, que la recherche voit dans les PV
+  quelques coups plus loin.
+- Repos : non testé. Il ne dure qu'un tour, et la recherche le prend déjà en compte via
+  `legal_actions`.
+- Obstacles : non testé. La distance de Chebyshev les ignore ; une distance « réelle » (BFS)
+  serait plus juste mais plus chère. Limite connue de notre évaluation.
+
+### Recherche
+- `alpha_beta` : Max quand `game.turn == root`, Min sinon (pas de negamax : −i32::MIN
+  déborde). Coupure dès que alpha ≥ bêta. Profondeur exacte, sans limite de temps ni de
+  nœuds. Chaque enfant = `simulated(action)`, un tour complet sans journal.
+- Racine (`search_report_with`) : ordre de `legal_actions` (non trié), chaque coup évalué
+  par `score_action` avec une fenêtre complète `i32::MIN..i32::MAX` à profondeur − 1 :
+  score exact et indépendant des autres coups. `par_iter()` si parallèle, `iter()` sinon,
+  même fonction : Rayon seulement à la racine, pas d'alpha/bêta partagés, donc résultat
+  identique dans les deux modes.
+- `select` : `max_by_key` renvoie le **dernier** maximum (garanti par la documentation de
+  Rust) → à égalité, la dernière action dans l'ordre initial. Le TP5 faisait l'inverse avec
+  `Reverse`.
+- `completed_depth` = profondeur demandée, ou 0 s'il n'y a aucune action.
+- Choix de l'évaluation sans changer les signatures publiques : enum
+  `Evaluation { Material, Positional }` passé aux versions `…_with` ; `alpha_beta`,
+  `score_action` et `search_report` appellent ces versions avec `Positional`. Les
+  stratégies n'ont pas de champ en plus, car les tests les construisent avec `{ depth }`.
+- `strategy` : `match` sur le contrôleur du camp qui joue → `None` pour un humain, sinon
+  `Box<dyn Strategy>` séquentielle ou parallèle à `difficulty.depth()`.
+
+### Tri des coups (dans la récursion seulement)
+- Tri **stable** par catégorie (`sort_by_key`) : il ne fait que réordonner, aucun coup n'est
+  supprimé, et à catégorie égale l'ordre de `legal_actions` est gardé (déterminisme).
+- Étape A : attaques (normale, volée, assaut) → déplacement seul → garde → passage.
+- Étape B : éliminations d'abord → autres attaques → déplacement seul → garde → passage.
+  Les dégâts viennent de `Game::hit` (engine.rs), extraite d'`activate` : la même fonction
+  sert au moteur et au tri, la règle des dégâts (bonus de capacité, garde) n'existe qu'une
+  fois.
+- Étape C (version actuelle) : même ordre que B, mais avec `sort_by_cached_key`, stable lui
+  aussi, qui calcule la clé une seule fois par action.
+- Le tri ne change pas la valeur calculée (alpha-bêta exact), seulement le nombre de coupures.
+
+### Mesures (benchmark fourni, `--release`, Mac 12 cœurs, 12 threads Rayon, 4 positions)
+Médiane de 3 exécutions. Les trois versions ne diffèrent que par le tri.
+
+| Position, profondeur | A séquentiel | A Rayon | B séquentiel | B Rayon | C séquentiel | C Rayon |
+|---|---|---|---|---|---|---|
+| ouverture, 3 | 250,4 ms | 39,9 ms | 372,7 ms | 57,2 ms | 276,4 ms | 46,3 ms |
+| ouverture, 4 | 2,353 s | 363,7 ms | 2,037 s | 267,2 ms | 1,725 s | 264,8 ms |
+| fin de partie, 3 et 4 | 19–36 µs | 161–311 µs | 21–36 µs | 127–240 µs | 19–36 µs | 207–324 µs |
+
+- Accélération Rayon (séquentiel / Rayon) : A ×6,3 (p3) et ×6,5 (p4) ; B ×6,5 (p3) et ×7,6
+  (p4) ; C ×6,0 (p3) et ×6,5 (p4).
+- B contre A, éliminations en premier : **plus lent à profondeur 3** (+49 % en séquentiel),
+  **plus rapide à profondeur 4** (−13 % en séquentiel, −27 % avec Rayon).
+- Cause principale du ralentissement de B : `sort_by_key` recalcule la clé à chaque
+  comparaison (`hit` + recherche de la cible). C ne change que ce point et gagne en
+  séquentiel 26 % à profondeur 3 et 15 % à profondeur 4.
+- B a été remesuré juste après C, dans la même session : 370,3 ms / 48,7 ms (p3) et
+  2,049 s / 279,7 ms (p4). Le gain séquentiel est confirmé (25 % et 16 %). Avec Rayon, il
+  n'est que d'environ 5 %, de l'ordre de la variation entre deux exécutions.
+- C contre A, en séquentiel : encore 10 % plus lent à profondeur 3, 27 % plus rapide à
+  profondeur 4. A n'a pas été remesuré dans cette session.
+- Fin de partie : arbre minuscule (quelques µs) ; Rayon y est plus lent que le séquentiel,
+  le coût de répartir le travail dépasse le calcul.
+- Duel `examples/duel.rs`, lancé par nous : évaluation du jeu (`evaluate`) contre matériel
+  seul (`evaluate_material`), 100 graines, camps échangés pour chaque graine, 200 parties.
+  Même peuple pour les deux camps, qui change avec la graine (graine % 8). Résultats de
+  `evaluate` :
+  - profondeur 1 : 103 gagnées, 96 nulles, 1 perdue ;
+  - profondeur 2 : 54 gagnées, 146 nulles, 0 perdue ;
+  - victoires en Bleus / en Rouges, sur 100 parties chacun : 63 / 40 à la profondeur 1,
+    36 / 18 à la profondeur 2. Jouer en premier est un avantage ;
+  - Germains : 22 victoires sur 24 à la profondeur 1.
+
+### Limite sur les victoires
+- Toutes les victoires valent 1 000 000, quelle que soit la profondeur où elles arrivent :
+  l'IA peut préférer une victoire plus lointaine à une victoire immédiate si elles ont le même
+  score (départage par le dernier coup), et donc la retarder. Même chose pour les défaites :
+  elle ne cherche pas à les retarder.
+- Un bonus pour les victoires rapides, calculé avec `game.ply`, a été testé dans la même
+  conversation séparée que les critères ci-dessus, sur 520 parties : sans effet. Il n'a donc
+  pas été ajouté.
+- Sans effet sur `all_levels_take_win` : les deux archers sont enfermés et les seuls coups
+  gagnants (attaque, volée) gagnent immédiatement.
+
+### Tests
+- Après l'exercice 4 : 25 / 29 (étapes A, B et C). Les 4 échecs restants sont les tests
+  de `ai_turn` (exercice 5).
+
+## Ressources et aides
+
+- Sujet `docs/sujet.pdf`, tests fournis `tests/rules.rs`, `examples/benchmark.rs` fourni.
+- Corrigés du TP5 : `main.rs` pour le style ; `tp5.rs` pour la structure minimax /
+  `score_move` / départage / `par_iter`.
+- `web/app.js` : format des cases et des unités dans le journal.
+- Documentation de `rand` 0.9 (`SliceRandom::shuffle`) et de `std::collections`.
+- **IA (Claude, dont Claude Code) :**
+  - a proposé les plans et l'évaluation ;
+  - a écrit le code des exercices 1 à 4, y compris `examples/duel.rs` ;
+  - a relu le code, lancé les tests et les mesures, et rédigé ces notes ;
+  - a testé, dans une conversation séparée, le danger, la capacité disponible et le bonus de
+    victoire rapide (duels IA contre IA).
+- Nous avons validé chaque étape.
+- Parties écrites par nous : [à compléter]

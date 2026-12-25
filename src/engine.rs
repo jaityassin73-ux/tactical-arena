@@ -306,9 +306,27 @@ impl Game {
             });
         }
     }
+    /// Cible et dégâts d'un effet offensif, garde de la cible comprise.
+    /// None pour Wait et Guard. Partagée par activate et par le tri des coups de l'IA.
+    pub(crate) fn hit(&self, attacker: u8, effect: Effect) -> Option<(u8, u8)> {
+        let target = effect.target()?;
+        let attack = self.units[usize::from(attacker)].stats.attack;
+        let damage = match effect {
+            Effect::Attack { .. } => attack,
+            Effect::Volley { .. } | Effect::Charge { .. } => attack + SPECIAL_DAMAGE,
+            Effect::Wait | Effect::Guard => return None,
+        };
+        // La garde absorbe un dégât de la prochaine attaque reçue.
+        if self.units[usize::from(target)].shield {
+            return Some((target, damage.saturating_sub(GUARD_ABSORB)));
+        }
+        Some((target, damage))
+    }
     /// Déplacement éventuel puis effet de l'unité activée, et mise au repos.
     fn activate(&mut self, id: u8, to: Option<Pos>, effect: Effect, record: bool) {
         let team = self.turn;
+        // Calculé avant toute modification, par la même fonction que le tri de l'IA.
+        let hit = self.hit(id, effect);
         // Les identifiants valent les indices du vecteur (Game::new) et une unité morte
         // garde sa place : on accède directement à l'unité.
         // Premier emprunt mutable : l'unité activée. On copie ce qui sert après,
@@ -318,22 +336,21 @@ impl Game {
             attacker.pos = dest;
         }
         let attacker_kind = attacker.kind;
-        let attack = attacker.stats.attack;
-        let hit = match effect {
+        let verb = match effect {
             Effect::Wait => None,
             Effect::Guard => {
                 attacker.shield = true;
                 attacker.special_used = true;
                 None
             }
-            Effect::Attack { target } => Some((target, attack, "attaque")),
-            Effect::Volley { target } => {
+            Effect::Attack { .. } => Some("attaque"),
+            Effect::Volley { .. } => {
                 attacker.special_used = true;
-                Some((target, attack + SPECIAL_DAMAGE, "lance une volée sur"))
+                Some("lance une volée sur")
             }
-            Effect::Charge { target } => {
+            Effect::Charge { .. } => {
                 attacker.special_used = true;
-                Some((target, attack + SPECIAL_DAMAGE, "charge"))
+                Some("charge")
             }
         };
         self.last[team.index()] = Some(id);
@@ -352,19 +369,14 @@ impl Game {
                 self.log.push(format!("{actor} se met en garde."));
             }
         }
-        let Some((target_id, damage, verb)) = hit else {
+        let (Some((target_id, damage)), Some(verb)) = (hit, verb) else {
             return;
         };
         // Second emprunt mutable, séparé du premier : la cible.
         let target = &mut self.units[usize::from(target_id)];
+        // La garde, déjà déduite par hit, disparaît après cette attaque.
         let guarded = target.shield;
-        let damage = if guarded {
-            // La garde absorbe un dégât de cette attaque, puis disparaît.
-            target.shield = false;
-            damage.saturating_sub(GUARD_ABSORB)
-        } else {
-            damage
-        };
+        target.shield = false;
         target.hp = target.hp.saturating_sub(damage);
         if record {
             let target_name = unit_label(target.kind, target_id);
