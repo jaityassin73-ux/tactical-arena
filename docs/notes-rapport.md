@@ -294,16 +294,68 @@ Médiane de 3 exécutions. Les trois versions ne diffèrent que par le tri.
 - Après l'exercice 4 : 25 / 29 (étapes A, B et C). Les 4 échecs restants sont les tests
   de `ai_turn` (exercice 5).
 
+## Exercice 5 : tour de l'IA asynchrone
+
+### Choix faits
+- Ordre dans `ai_turn` : créneau de calcul → verrou, contrôles (révision, partie en cours,
+  camp joué par une IA), copie → verrou relâché → calcul dans `spawn_blocking` → verrou
+  repris, révision revérifiée → `apply_action`, journal, révision + 1.
+- `try_acquire_owned` et non `acquire` : la seconde demande est refusée tout de suite au lieu
+  d'attendre son tour.
+- Le permis part dans la tâche, qui le rend avec le rapport. Si la requête est abandonnée
+  (page rechargée), la tâche `spawn_blocking` déjà lancée continue : le créneau reste donc
+  occupé jusqu'à la fin du calcul. Alternative écartée : garder le permis dans `ai_turn`, il
+  serait libéré trop tôt et deux gros calculs pourraient tourner ensemble.
+- `strategy(&game)` sert aussi de contrôle : `None` veut dire que le camp est humain.
+- Erreurs : tâche qui panique (`JoinError`), absence de coup et coup refusé deviennent des
+  `Err(String)`, sans `unwrap`. Le calcul travaille sur une copie, la partie reste intacte.
+- Révision : chaque coup et chaque nouvelle partie l'augmentent. Si elle a changé pendant le
+  calcul, le coup est jeté.
+- Journal : la ligne de l'IA (camp et `completed_depth`) est placée avant les lignes du coup.
+  On note la longueur du journal avant `apply_action`, puis on insère la ligne à cet endroit
+  une fois le coup accepté : un coup refusé ne laisse aucune trace.
+  Exemple réel : « IA des Bleus : recherche exacte à la profondeur 2. », puis « Bleus :
+  Cavalier #5 va en B3. »
+
+### Réponses aux questions du rapport
+- **Pourquoi `Send` ?** La stratégie est créée dans `ai_turn`, puis déplacée vers le thread de
+  `spawn_blocking`. `Send` garantit que ce déplacement entre threads est sûr. Sans lui, le
+  compilateur refuserait la `Box<dyn Strategy>` dans la tâche.
+- **Pourquoi `&Game` dans le trait ?** L'IA a seulement besoin de lire la partie. L'emprunt
+  partagé l'empêche de la modifier et évite une copie à l'appel ; les branches de Rayon peuvent
+  aussi lire le même état en même temps. Les simulations travaillent sur leurs propres copies.
+- **Pourquoi asynchrone ne veut pas dire parallèle ?** L'asynchronisme permet de faire autre
+  chose pendant une attente, même sur un seul thread. Le parallélisme exécute plusieurs calculs
+  au même instant sur plusieurs cœurs. Ici Tokio gère les attentes et Rayon le parallélisme ; en
+  mode séquentiel, `ai_turn` reste asynchrone alors que la recherche n'utilise qu'un cœur.
+- **Pourquoi ne pas garder le mutex pendant la recherche ?** Toutes les autres requêtes
+  (afficher l'état, créer une partie) attendraient la fin du calcul. On travaille sur une copie,
+  et la révision remplace le verrou pour détecter un changement.
+- **Pourquoi paralléliser à la racine ?** Les branches racine sont indépendantes et assez
+  grosses pour compenser le coût de répartition, sans alpha/bêta à partager. À chaque nœud, il
+  y aurait beaucoup de petites tâches, et il faudrait partager les bornes ou perdre des coupures.
+
+### Limite
+- Si une nouvelle partie est créée pendant un calcul, son tour IA est refusé tant que l'ancien
+  calcul n'est pas fini. L'interface propose de relancer.
+
+### Tests
+- Après l'exercice 5 : 29 / 29, aucun avertissement clippy.
+- Quatre contrôles temporaires, hors du dépôt, ont aussi réussi : ordre du journal, partie
+  remplacée pendant le calcul, requête abandonnée (créneau toujours occupé), tâche qui panique
+  (erreur renvoyée, partie intacte, créneau libéré). Les tests fournis ne couvrent pas ces cas.
+
 ## Ressources et aides
 
 - Sujet `docs/sujet.pdf`, tests fournis `tests/rules.rs`, `examples/benchmark.rs` fourni.
 - Corrigés du TP5 : `main.rs` pour le style ; `tp5.rs` pour la structure minimax /
   `score_move` / départage / `par_iter`.
+- Corrigé du TP6 : `service.rs` pour `spawn_blocking` et les erreurs de tâche.
 - `web/app.js` : format des cases et des unités dans le journal.
 - Documentation de `rand` 0.9 (`SliceRandom::shuffle`) et de `std::collections`.
 - **IA (Claude, dont Claude Code) :**
   - a proposé les plans et l'évaluation ;
-  - a écrit le code des exercices 1 à 4, y compris `examples/duel.rs` ;
+  - a écrit le code des exercices 1 à 5, y compris `examples/duel.rs` ;
   - a relu le code, lancé les tests et les mesures, et rédigé ces notes ;
   - a testé, dans une conversation séparée, le danger, la capacité disponible et le bonus de
     victoire rapide (duels IA contre IA).
